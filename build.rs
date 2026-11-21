@@ -34,8 +34,28 @@ fn link(dst: PathBuf, cuda: bool) {
         println!("cargo:rustc-link-lib=cuda");
     }
 
-    println!("cargo:rustc-link-lib=dylib=stdc++");
-    println!("cargo:rustc-link-lib=dylib=gomp");
+    #[cfg(target_os = "linux")] {
+        println!("cargo:rustc-link-lib=dylib=stdc++");
+        println!("cargo:rustc-link-lib=dylib=gomp");
+    }
+
+    #[cfg(target_os = "macos")] {
+        println!(
+            "cargo:rustc-link-search=native={}/build/ggml/src/ggml-metal",
+            dst.display()
+        );
+        println!(
+            "cargo:rustc-link-search=native={}/build/ggml/src/ggml-blas",
+            dst.display()
+        );
+        println!("cargo:rustc-link-lib=static=ggml-metal");
+        println!("cargo:rustc-link-lib=static=ggml-blas");
+        println!("cargo:rustc-link-lib=framework=Accelerate");
+        println!("cargo:rustc-link-lib=framework=Foundation");
+        println!("cargo:rustc-link-lib=framework=Metal");
+        println!("cargo:rustc-link-lib=framework=MetalKit");
+        println!("cargo:rustc-link-lib=dylib=c++");
+    }
 }
 
 fn bind() {
