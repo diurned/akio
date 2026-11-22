@@ -1,3 +1,5 @@
+pub mod context;
+
 use crate::ffi::*;
 use libc::{self, LC_NUMERIC, free, setlocale, strdup};
 use std::{
@@ -33,6 +35,7 @@ pub struct LlamaCpp {
     vocab: *const llama_vocab,
     batch: *mut llama_batch_ext,
     smpl: *mut llama_sampler,
+    shift: context::Shifting,
 }
 
 // TODO: A LLM add he following implementation for LlamaCpp.
@@ -52,6 +55,7 @@ impl LlamaCpp {
             vocab: std::ptr::null(),
             batch: std::ptr::null_mut(),
             smpl: std::ptr::null_mut(),
+            shift: context::Shifting::default(),
         }
     }
 
@@ -103,12 +107,21 @@ impl LlamaCpp {
         loop {
             // check if we have enough space in the context to evaluate this batch
             let n_ctx: u32 = unsafe { llama_n_ctx(self.ctx) };
-            let n_ctx_used: llama_pos =
+            let mut n_ctx_used: llama_pos =
                 unsafe { llama_memory_seq_pos_max(llama_get_memory(self.ctx), 0) + 1 };
             if (n_ctx_used + n_tokens) > n_ctx as i32 {
-                println!("\033[0m");
-                eprintln!("context size exceeded");
-                exit(0);
+                if !self.shift.can_shift || (self.shift.n_keep + n_tokens as u32 >= n_ctx) {
+                    println!("\033[0m");
+                    eprintln!("context size exceeded");
+                    exit(0);
+                }
+
+                self.shift.n_ctx_used = n_ctx_used;
+                self.shift.n_tokens = n_tokens;
+                if !self.shift.shift_ctx() {
+                    return response;
+                }
+                n_ctx_used = self.shift.n_ctx_used;
             }
 
             // positions continue from the memory
@@ -182,7 +195,7 @@ impl LlamaCpp {
     pub fn load(&mut self, model_path: String) -> i32 {
         unsafe { setlocale(LC_NUMERIC, b"C\0".as_ptr() as *const i8) };
         let ngl: i32 = 99;
-        let n_ctx: u32 = 2048;
+        let n_ctx: u32 = 4096;
 
         unsafe { ggml_backend_load_all() };
 
@@ -217,6 +230,18 @@ impl LlamaCpp {
         if self.ctx.is_null() {
             eprintln!("error: failed to create the llama_context");
         }
+
+        // NOTE: context shifting rewritten from llama-server
+        // when the context is full, keep the first n_keep tokens,
+        // discard the next n_discard tokens and shift the remaining ones back to close the gap
+        self.shift = context::Shifting::new(self.ctx);
+        self.shift.n_keep = self.shift.n_keep.max(0)
+            + if unsafe { llama_vocab_get_add_bos(self.vocab) } {
+                1
+            } else {
+                0
+            }; // the BOS token is always kept
+        self.shift.n_keep = self.shift.n_keep.min(unsafe { llama_n_ctx(self.ctx) } - 4);
 
         // initialize the sampler
         self.smpl = unsafe { llama_sampler_chain_init(llama_sampler_chain_default_params()) };
