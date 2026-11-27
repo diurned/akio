@@ -110,7 +110,7 @@ impl LlamaCpp {
             let mut n_ctx_used: llama_pos =
                 unsafe { llama_memory_seq_pos_max(llama_get_memory(self.ctx), 0) + 1 };
             if (n_ctx_used + n_tokens) > n_ctx as i32 {
-                if !self.shift.can_shift || (self.shift.n_keep + n_tokens as u32 >= n_ctx) {
+                if !self.shift.can_shift || (self.shift.n_keep + n_tokens >= n_ctx as i32) {
                     println!("\033[0m");
                     eprintln!("context size exceeded");
                     exit(0);
@@ -118,7 +118,7 @@ impl LlamaCpp {
 
                 self.shift.n_ctx_used = n_ctx_used;
                 self.shift.n_tokens = n_tokens;
-                if !self.shift.shift_ctx() {
+                if !self.shift.ctx_shift() {
                     return response;
                 }
                 n_ctx_used = self.shift.n_ctx_used;
@@ -235,13 +235,6 @@ impl LlamaCpp {
         // when the context is full, keep the first n_keep tokens,
         // discard the next n_discard tokens and shift the remaining ones back to close the gap
         self.shift = context::Shifting::new(self.ctx);
-        self.shift.n_keep = self.shift.n_keep.max(0)
-            + if unsafe { llama_vocab_get_add_bos(self.vocab) } {
-                1
-            } else {
-                0
-            }; // the BOS token is always kept
-        self.shift.n_keep = self.shift.n_keep.min(unsafe { llama_n_ctx(self.ctx) } - 4);
 
         // initialize the sampler
         self.smpl = unsafe { llama_sampler_chain_init(llama_sampler_chain_default_params()) };
