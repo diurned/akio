@@ -297,9 +297,7 @@ impl LlamaCpp {
         };
 
         // generate a response
-        print!("\033[33m");
         let response: String = self.generate(prompt.clone());
-        print!("\n\033[0m");
 
         // add the response to the messages
         self.messages.push(llama_chat_message {
@@ -326,7 +324,7 @@ impl LlamaCpp {
     pub fn interactive(&mut self) {
         loop {
             // get user input
-            print!("\x1b[32m> \x1b[0m");
+            print!("\n\x1b[32m> \x1b[0m");
             std::io::stdout().flush().unwrap();
 
             let mut prompt = String::new();
@@ -339,7 +337,7 @@ impl LlamaCpp {
                 break;
             }
 
-            println!("{}", self.complete(prompt));
+            self.complete(prompt);
         }
     }
 }
