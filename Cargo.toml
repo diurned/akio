@@ -3,9 +3,6 @@ name = "akio"
 description = "An AI harness with in-binary inference, written in Rust."
 version = "0.0.1"
 edition = "2024"
-exclude = [
-    "llama.cpp/",
-]
 
 [dependencies]
 axum = "0.8.9"
