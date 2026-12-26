@@ -1,4 +1,5 @@
 pub mod context;
+pub mod tool;
 
 use crate::ffi::*;
 use libc::{self, LC_NUMERIC, free, setlocale, strdup};
